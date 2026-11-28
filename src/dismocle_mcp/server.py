@@ -21,7 +21,7 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotent
 MUTATING = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 
 mcp = MCPServer(
-    name="dismocle-mcp",
+    name="dismocle-mcp-winos",
     instructions=(
         "Fast, lightweight Windows disk space analyzer, cache cleaner, and app manager. "
         "Always run read-only scan tools first, present findings clearly, and call mutating "

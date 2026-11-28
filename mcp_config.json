@@ -2,7 +2,7 @@
   "mcpServers": {
     "dismocle-windows": {
       "command": "uvx",
-      "args": ["dismocle-mcp"]
+      "args": ["dismocle-mcp-winos"]
     }
   }
 }
