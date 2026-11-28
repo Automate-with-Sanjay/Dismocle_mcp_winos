@@ -17,8 +17,8 @@ from .scanner import find_large_files as _find_large_files
 from .scanner import get_drives_overview as _get_drives_overview
 from .system_info import get_system_storage_insights as _get_system_storage_insights
 
-READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True)
-MUTATING = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False)
+READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+MUTATING = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 
 mcp = MCPServer(
     name="dismocle-mcp",

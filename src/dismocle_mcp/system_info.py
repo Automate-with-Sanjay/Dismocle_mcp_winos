@@ -85,7 +85,7 @@ def get_system_storage_insights() -> dict[str, Any]:
     # ProgramData\Package Cache (MSI/Visual Studio installer cache)
     pkg_cache = os.path.join(prog_data, "Package Cache")
     if os.path.isdir(pkg_cache):
-        b, f, _, _, to = fast_dir_size(pkg_cache, deadline=time.monotonic() + 3.0)
+        b, _, _, _, to = fast_dir_size(pkg_cache, deadline=time.monotonic() + 3.0)
         if b > 50 * 1024 * 1024:
             items.append(
                 {

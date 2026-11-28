@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import shutil
 import stat
 import time
@@ -15,18 +16,30 @@ from .utils import (
     fast_dir_size,
     format_bytes,
     is_link_or_junction,
+    is_path_or_ancestor_link,
     is_protected_path,
 )
+
+_DRIVE_RE = re.compile(r"^\s*([A-Za-z])(?::(?:\\|/)?)?\s*$")
 
 
 def empty_recycle_bin(*, drive: str | None = None, dry_run: bool = True) -> dict[str, Any]:
     """Preview or empty the Windows Recycle Bin."""
+    root_path: str | None = None
+    if drive is not None:
+        m = _DRIVE_RE.match(drive)
+        if not m:
+            return {
+                "error": f"Invalid drive specification '{drive}'. Provide a drive letter such as 'C:' or 'C:\\'."
+            }
+        root_path = f"{m.group(1).upper()}:\\"
+
     rb = query_recycle_bin()
     if dry_run:
         return {
             "dry_run": True,
             "status": "preview",
-            "drive": drive or "all",
+            "drive": root_path or "all",
             "reclaimable_bytes": rb["size_bytes"],
             "reclaimable_human": format_bytes(rb["size_bytes"]),
             "item_count": rb["item_count"],
@@ -46,7 +59,6 @@ def empty_recycle_bin(*, drive: str | None = None, dry_run: bool = True) -> dict
 
     # SHERB_NOCONFIRMATION (0x1) | SHERB_NOPROGRESSUI (0x2) | SHERB_NOSOUND (0x4)
     flags = 0x1 | 0x2 | 0x4
-    root_path = drive if drive else None
     try:
         hr = ctypes.windll.shell32.SHEmptyRecycleBinW(None, root_path, flags)
         if hr == 0:
@@ -63,7 +75,7 @@ def empty_recycle_bin(*, drive: str | None = None, dry_run: bool = True) -> dict
             "hresult": hr,
             "error": f"SHEmptyRecycleBinW returned HRESULT {hr}",
         }
-    except Exception as exc:
+    except OSError as exc:
         return {"dry_run": False, "status": "error", "error": str(exc)}
 
 
@@ -210,6 +222,10 @@ def clean_caches(
         target_deleted = 0
         target_skipped = 0
         for p in paths:
+            blocked, _ = is_protected_path(p, allow_system_cache_paths=True)
+            if blocked or is_path_or_ancestor_link(p):
+                target_skipped += 1
+                continue
             if spec.mode == "files" or os.path.isfile(p):
                 try:
                     sz = os.stat(p).st_size
@@ -274,10 +290,22 @@ def delete_paths(
     total_bytes = 0
 
     for raw in paths:
+        blocked, reason = is_protected_path(raw)
         target = expand_path(raw)
-        blocked, reason = is_protected_path(target)
         if blocked:
             items.append({"path": target, "status": "blocked_protected", "error": reason})
+            continue
+
+        # Also block deleting files/dirs reached through a symlink/junction ancestor
+        parent_dir = os.path.dirname(target)
+        if parent_dir and is_path_or_ancestor_link(parent_dir):
+            items.append(
+                {
+                    "path": target,
+                    "status": "blocked_protected",
+                    "error": "Target resides under a symlink or NTFS junction ancestor.",
+                }
+            )
             continue
 
         if not os.path.exists(target) and not os.path.islink(target):

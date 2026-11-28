@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import re
@@ -7,13 +8,14 @@ import shlex
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
 from typing import Any
 
 from .utils import fast_dir_size, format_bytes, format_timestamp
 
 if os.name == "nt":
     import winreg
+
+_APPX_PKG_RE = re.compile(r"^[A-Za-z0-9._\-~+]+$")
 
 
 _WINDOWS_EPOCH_DIFF_100NS = 116444736000000000
@@ -165,6 +167,7 @@ def _scan_store_apps() -> list[dict[str, Any]]:
     try:
         proc = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+            check=False,
             capture_output=True,
             text=True,
             timeout=10,
@@ -286,14 +289,37 @@ def list_installed_apps(
     }
 
 
+def _split_windows_cmdline(cmd: str) -> list[str]:
+    """Split a Windows command string into argv using Win32 CommandLineToArgvW."""
+    if os.name != "nt":
+        return shlex.split(cmd)
+    argc = ctypes.c_int()
+    command_line_to_argv = ctypes.windll.shell32.CommandLineToArgvW
+    command_line_to_argv.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
+    command_line_to_argv.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    local_free = ctypes.windll.kernel32.LocalFree
+    local_free.argtypes = [ctypes.c_void_p]
+
+    argv = command_line_to_argv(cmd, ctypes.byref(argc))
+    if not argv:
+        return []
+    try:
+        return [argv[i] for i in range(argc.value)]
+    finally:
+        local_free(argv)
+
+
 def _prepare_uninstall_command(app: dict[str, Any], silent: bool) -> list[str] | str | None:
     if app["source"] == "msstore":
+        pkg_id = str(app.get("id") or "").strip()
+        if not pkg_id or not _APPX_PKG_RE.fullmatch(pkg_id):
+            return None
         return [
             "powershell",
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            f"Remove-AppxPackage -Package '{app['id']}'",
+            "Remove-AppxPackage -Package $env:DISMOCLE_APPX_PKG",
         ]
 
     cmd = app.get("quiet_uninstall_string") if silent else None
@@ -389,7 +415,8 @@ def uninstall_app(
 
     try:
         if isinstance(cmd, list):
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            env = {**os.environ, "DISMOCLE_APPX_PKG": str(app["id"])}
+            proc = subprocess.run(cmd, check=False, env=env, capture_output=True, text=True, timeout=120)
             return {
                 "dry_run": False,
                 "status": "completed" if proc.returncode == 0 else "failed",
@@ -399,10 +426,19 @@ def uninstall_app(
                 "stderr": proc.stderr.strip(),
             }
 
+        args = _split_windows_cmdline(cmd)
+        if not args:
+            return {
+                "dry_run": False,
+                "status": "error",
+                "app_name": app["name"],
+                "command": cmd,
+                "error": "Failed to parse uninstall command.",
+            }
+
         # Desktop uninstaller string
         if silent and (app.get("quiet_uninstall_string") or "msiexec" in cmd.lower()):
-            args = shlex.split(cmd, posix=False)
-            proc = subprocess.run(args, capture_output=True, text=True, timeout=180)
+            proc = subprocess.run(args, check=False, capture_output=True, text=True, timeout=180)
             return {
                 "dry_run": False,
                 "status": "completed" if proc.returncode == 0 else "failed",
@@ -414,7 +450,6 @@ def uninstall_app(
             }
 
         # Interactive GUI uninstaller: launch detached so it doesn't block MCP stdio
-        args = shlex.split(cmd, posix=False)
         proc = subprocess.Popen(args)
         return {
             "dry_run": False,

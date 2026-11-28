@@ -1,12 +1,29 @@
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from dismocle_mcp.apps import list_installed_apps, uninstall_app
-from dismocle_mcp.caches import CACHE_SPEC_MAP, find_dev_artifacts, scan_caches
+from dismocle_mcp.apps import (
+    _prepare_uninstall_command,
+    _split_windows_cmdline,
+    list_installed_apps,
+    uninstall_app,
+)
+from dismocle_mcp.caches import (
+    CACHE_SPEC_MAP,
+    CacheSpec,
+    find_dev_artifacts,
+    resolve_spec_paths,
+    scan_caches,
+)
 from dismocle_mcp.cleaner import clean_caches, delete_paths, empty_recycle_bin
-from dismocle_mcp.scanner import analyze_directory, find_large_files, get_drives_overview
+from dismocle_mcp.scanner import (
+    analyze_directory,
+    find_large_files,
+    get_drives_overview,
+)
 from dismocle_mcp.system_info import get_system_storage_insights
 from dismocle_mcp.utils import format_bytes, is_protected_path
 
@@ -17,11 +34,55 @@ class DismocleTests(unittest.TestCase):
         self.assertEqual(format_bytes(1024), "1.00 KB")
         self.assertEqual(format_bytes(1024**3), "1.00 GB")
 
-    def test_protected_paths(self) -> None:
-        for p in ("C:\\", "C:\\Windows", "C:\\Windows\\System32", os.environ.get("USERPROFILE", "")):
-            if p:
+    def test_protected_paths_system_and_bypasses(self) -> None:
+        must_block = [
+            "",
+            "C:\\",
+            "D:\\",
+            "C:\\Windows",
+            "C:\\Windows\\System32",
+            "C:\\Windows\\SysWOW64\\ntdll.dll",
+            "C:\\Windows\\explorer.exe",
+            "C:\\Windows\\WinSxS",
+            "C:\\Recovery",
+            "C:\\$Recycle.Bin",
+            "D:\\System Volume Information",
+            "C:\\pagefile.sys",
+            "C:\\hiberfil.sys",
+            "C:\\PROGRA~1",
+            "\\\\?\\C:\\Windows\\System32",
+            "\\\\localhost\\C$\\Windows\\System32",
+            "\\\\.\\C:",
+            "C:\\Windows\\CON",
+            "C:\\tmp\\*.txt",
+            "C:\\Users",
+            "C:\\Users\\Default",
+            "C:\\Users\\Public",
+            "C:\\Users\\SomeOtherUser\\secret.txt",
+            os.environ.get("USERPROFILE", ""),
+        ]
+        user_profile = os.environ.get("USERPROFILE", "")
+        if user_profile:
+            must_block.extend(
+                [
+                    os.path.join(user_profile, "Desktop"),
+                    os.path.join(user_profile, "Documents"),
+                    os.path.join(user_profile, "AppData"),
+                    os.path.join(user_profile, "NTUSER.DAT"),
+                    os.path.join(user_profile, ".ssh", "id_rsa"),
+                    os.path.join(user_profile, ".gnupg", "secring.gpg"),
+                    os.path.join(user_profile, ".aws", "credentials"),
+                    os.path.join(user_profile, ".kube", "config"),
+                ]
+            )
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            must_block.append(os.path.join(local_app, "Google", "Chrome", "User Data"))
+
+        for p in must_block:
+            if p or p == "":
                 blocked, reason = is_protected_path(p)
-                self.assertTrue(blocked, f"Expected {p} to be protected")
+                self.assertTrue(blocked, f"Expected '{p}' to be protected")
                 self.assertIsNotNone(reason)
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -29,6 +90,47 @@ class DismocleTests(unittest.TestCase):
             safe_file.write_text("hello", encoding="utf-8")
             blocked, _ = is_protected_path(str(safe_file))
             self.assertFalse(blocked)
+
+    def test_junction_traversal_and_cache_safety(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1. Junction pointing to a protected Windows directory must be blocked
+            junc_win = root / "win_link"
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(junc_win), "C:\\Windows\\System32"],
+                check=True,
+                capture_output=True,
+            )
+            res = delete_paths([str(junc_win), str(junc_win / "cmd.exe")], dry_run=False, move_to_trash=False)
+            self.assertEqual(res["items"][0]["status"], "blocked_protected")
+            self.assertEqual(res["items"][1]["status"], "blocked_protected")
+
+            # 2. Junction inside temp dir pointing to a user directory must block traversing through it
+            victim_dir = root / "victim"
+            victim_dir.mkdir()
+            victim_file = victim_dir / "keep.txt"
+            victim_file.write_text("important", encoding="utf-8")
+
+            junc_victim = root / "junc_victim"
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(junc_victim), str(victim_dir)],
+                check=True,
+                capture_output=True,
+            )
+            trav = delete_paths([str(junc_victim / "keep.txt")], dry_run=False, move_to_trash=False)
+            self.assertEqual(trav["items"][0]["status"], "blocked_protected")
+            self.assertTrue(victim_file.exists())
+
+            # 3. resolve_spec_paths must reject junctions and protected env var targets
+            fake_spec = CacheSpec(
+                id="test_spec",
+                name="Test",
+                category="windows_temp",
+                safety="safe",
+                description="Test",
+                patterns=(str(junc_victim), "%USERPROFILE%"),
+            )
+            self.assertEqual(resolve_spec_paths(fake_spec), [])
 
     def test_drives_and_system_insights(self) -> None:
         drives = get_drives_overview()
@@ -79,7 +181,7 @@ class DismocleTests(unittest.TestCase):
             self.assertEqual(deleted["items"][0]["status"], "deleted")
             self.assertFalse(target.exists())
 
-    def test_caches_and_apps_readonly(self) -> None:
+    def test_caches_and_apps_security(self) -> None:
         caches = scan_caches(safety_levels=["safe"])
         self.assertGreater(caches["targets_scanned"], 0)
         self.assertIn("user_temp", CACHE_SPEC_MAP)
@@ -90,11 +192,30 @@ class DismocleTests(unittest.TestCase):
         rb_preview = empty_recycle_bin(dry_run=True)
         self.assertTrue(rb_preview["dry_run"])
 
+        rb_bad_drive = empty_recycle_bin(drive="C:\\Windows", dry_run=True)
+        self.assertIn("error", rb_bad_drive)
+
         apps = list_installed_apps(limit=10)
         self.assertIn("apps", apps)
 
         missing = uninstall_app("definitely_nonexistent_app_xyz_12345", dry_run=True)
         self.assertIn("error", missing)
+
+        # MS Store injection rejection
+        injected = _prepare_uninstall_command({"source": "msstore", "id": "pkg'; calc.exe; '"}, silent=True)
+        self.assertIsNone(injected)
+
+        valid_store = _prepare_uninstall_command({"source": "msstore", "id": "Contoso.App_1.0.0_x64__abc"}, silent=True)
+        self.assertIsInstance(valid_store, list)
+        self.assertIn("$env:DISMOCLE_APPX_PKG", " ".join(valid_store))
+
+        # Windows cmdline parsing strips surrounding quotes properly
+        argv = _split_windows_cmdline('"C:\\Program Files\\Example App\\uninstall.exe" /SILENT')
+        self.assertEqual(argv, ["C:\\Program Files\\Example App\\uninstall.exe", "/SILENT"])
+
+        # Misconfigured %TEMP% pointing to USERPROFILE must not be cleaned
+        with mock.patch.dict(os.environ, {"TEMP": os.environ["USERPROFILE"], "LOCALAPPDATA": ""}):
+            self.assertEqual(resolve_spec_paths(CACHE_SPEC_MAP["user_temp"]), [])
 
 
 if __name__ == "__main__":

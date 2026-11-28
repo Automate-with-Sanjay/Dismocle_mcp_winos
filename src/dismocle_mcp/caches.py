@@ -14,6 +14,8 @@ from .utils import (
     format_bytes,
     format_timestamp,
     is_link_or_junction,
+    is_path_or_ancestor_link,
+    is_protected_path,
 )
 
 
@@ -280,7 +282,7 @@ def query_recycle_bin() -> dict[str, Any]:
 
 
 def resolve_spec_paths(spec: CacheSpec) -> list[str]:
-    """Expand and deduplicate existing filesystem paths for a CacheSpec."""
+    """Expand and deduplicate safe existing filesystem paths for a CacheSpec."""
     seen: set[str] = set()
     resolved: list[str] = []
     for raw in spec.patterns:
@@ -292,9 +294,13 @@ def resolve_spec_paths(spec: CacheSpec) -> list[str]:
         for m in matches:
             norm = os.path.normpath(os.path.abspath(m))
             key = os.path.normcase(norm)
-            if key not in seen and os.path.exists(norm):
-                seen.add(key)
-                resolved.append(norm)
+            if key in seen or not os.path.exists(norm):
+                continue
+            blocked, _ = is_protected_path(norm, allow_system_cache_paths=True)
+            if blocked or is_path_or_ancestor_link(norm):
+                continue
+            seen.add(key)
+            resolved.append(norm)
     return resolved
 
 
@@ -440,7 +446,9 @@ def find_dev_artifacts(
     if not os.path.isdir(target):
         return {"error": f"Directory does not exist: {target}"}
 
-    deadline = start + max(1.0, timeout_sec)
+    deadline = start + min(max(1.0, timeout_sec), 120.0)
+    max_depth = max(1, min(max_depth, 20))
+    limit = max(1, min(limit, 500))
     min_bytes = int(max(0.0, min_size_mb) * 1024 * 1024)
     names = {n.strip().lower() for n in (artifact_names or DEFAULT_DEV_ARTIFACTS) if n.strip()}
 

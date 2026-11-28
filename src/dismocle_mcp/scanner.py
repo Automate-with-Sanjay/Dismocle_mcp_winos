@@ -157,7 +157,9 @@ def analyze_directory(
             "size_human": format_bytes(st.st_size),
         }
 
-    deadline = start + max(1.0, timeout_sec)
+    deadline = start + min(max(1.0, timeout_sec), 120.0)
+    top_n = max(1, min(top_n, 500))
+    include_top_files = max(0, min(include_top_files, 500))
     min_bytes = int(max(0.0, min_size_mb) * 1024 * 1024)
 
     immediate_dirs: list[str] = []
@@ -344,10 +346,14 @@ def find_large_files(
     if not os.path.isdir(target):
         return {"error": f"Directory does not exist: {target}"}
 
-    deadline = start + max(1.0, timeout_sec)
+    deadline = start + min(max(1.0, timeout_sec), 120.0)
     min_bytes = int(max(0.0, min_size_mb) * 1024 * 1024)
     limit = max(1, min(limit, 500))
-    max_mtime = (time.time() - older_than_days * 86400.0) if older_than_days else None
+    max_mtime = (
+        (time.time() - older_than_days * 86400.0)
+        if older_than_days is not None and older_than_days > 0
+        else None
+    )
 
     ext_filter: set[str] | None = None
     if extensions:
