@@ -1,0 +1,13 @@
+{
+  "name": "dismocle",
+  "displayName": "Dismocle Windows Cleaner",
+  "version": "0.1.0",
+  "description": "Lightweight, high-speed Windows disk space analyzer, cache cleaner, and installed app manager to safely reclaim drive space.",
+  "author": "SANJAY",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Analyze my Windows drives and find safe caches I can clean",
+    "Find the largest files and stale dev folders taking up space on my disk",
+    "List my largest or oldest installed Windows apps so I can remove unused ones"
+  ]
+}

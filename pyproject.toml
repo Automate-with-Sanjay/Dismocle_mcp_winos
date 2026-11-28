@@ -1,0 +1,35 @@
+[project]
+name = "dismocle-mcp"
+version = "0.1.0"
+description = "Lightweight, high-speed Windows disk analyzer, cache cleaner, and app manager MCP server"
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "SANJAY", email = "skbintu1@gmail.com" }
+]
+requires-python = ">=3.13"
+keywords = ["mcp", "windows", "disk-analyzer", "cache-cleaner", "storage", "antigravity"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Filesystems",
+    "Topic :: System :: Systems Administration",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "mcp>=2.3.0",
+    "psutil>=7.2.2",
+    "send2trash>=2.2.0",
+]
+
+[project.scripts]
+dismocle-mcp = "dismocle_mcp:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
