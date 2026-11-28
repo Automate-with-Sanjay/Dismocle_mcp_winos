@@ -24,8 +24,8 @@ Lightweight, high-speed Windows disk analyzer, cache cleaner, and installed app 
 1. Install [`uv`](https://docs.astral.sh/uv/) (so `uvx` is on `PATH`).
 2. Clone or download this repository and install the plugin with Antigravity CLI:
    ```powershell
-   git clone https://github.com/<your-username>/Dismocle_mcp.git
-   agy plugin install .\Dismocle_mcp
+   git clone https://github.com/<your-username>/Dismocle_mcp_winos.git
+   agy plugin install .\Dismocle_mcp_winos
    ```
    *(Includes the `dismocle-windows` MCP server, the `windows-cleanup` skill, and safety rules.)*
 
@@ -49,7 +49,7 @@ Or directly from GitHub without PyPI:
   "mcpServers": {
     "dismocle-windows": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/<your-username>/Dismocle_mcp", "dismocle-mcp"]
+      "args": ["--from", "git+https://github.com/<your-username>/Dismocle_mcp_winos", "dismocle-mcp"]
     }
   }
 }
