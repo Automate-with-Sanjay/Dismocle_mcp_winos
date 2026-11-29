@@ -39,6 +39,10 @@ _ROOT_SYSTEM_DIRS = frozenset(
         "efi",
         "config.msi",
         "msocache",
+        "progra~1",
+        "progra~2",
+        "progra~3",
+        "window~1",
     }
 )
 _USER_CREDENTIAL_FILES = frozenset(
@@ -324,8 +328,18 @@ def is_protected_path(
     roots, subtrees, cache_exceptions = _build_protected_sets()
     user_profile = os.environ.get("USERPROFILE", "")
     norm_user_profile = _norm_case_path(user_profile) if user_profile else ""
+    real_user_profile = (
+        _norm_case_path(os.path.realpath(user_profile)) if user_profile else ""
+    )
     users_parent = os.path.dirname(norm_user_profile) if norm_user_profile else "c:\\users"
-    current_user_name = os.path.basename(norm_user_profile) if norm_user_profile else ""
+    current_user_names = {
+        name
+        for name in (
+            os.path.basename(norm_user_profile) if norm_user_profile else "",
+            os.path.basename(real_user_profile) if real_user_profile else "",
+        )
+        if name
+    }
     local_app = os.environ.get("LOCALAPPDATA", "")
     norm_local_win = _norm_case_path(os.path.join(local_app, "Microsoft", "Windows")) if local_app else ""
 
@@ -350,8 +364,12 @@ def is_protected_path(
                 acct = sub_parts[0]
                 if not is_parent_only and len(sub_parts) == 1:
                     return True, f"Path '{path}' is a Windows user profile directory"
-                if current_user_name and acct != current_user_name:
-                    return True, f"Path '{path}' belongs to another Windows user profile ('{acct}')"
+                if current_user_names and acct not in current_user_names:
+                    acct_real = os.path.basename(
+                        _norm_case_path(os.path.realpath(os.path.join(users_parent, acct)))
+                    )
+                    if acct_real not in current_user_names:
+                        return True, f"Path '{path}' belongs to another Windows user profile ('{acct}')"
 
         # Protect OneDrive for Business roots ("OneDrive - ...") & sensitive profile root files
         if norm_user_profile and candidate.startswith(norm_user_profile + os.sep):

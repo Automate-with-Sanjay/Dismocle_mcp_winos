@@ -91,6 +91,29 @@ class DismocleTests(unittest.TestCase):
             blocked, _ = is_protected_path(str(safe_file))
             self.assertFalse(blocked)
 
+            # Simulate Windows 8.3 short username in %TEMP% (e.g. RUNNER~1 -> runneradmin)
+            fake_users = Path(tmp) / "Users"
+            real_prof = fake_users / "runneradmin"
+            temp_file = real_prof / "AppData" / "Local" / "Temp" / "ok.tmp"
+            temp_file.parent.mkdir(parents=True)
+            temp_file.write_text("ok", encoding="utf-8")
+            short_temp_file = fake_users / "RUNNER~1" / "AppData" / "Local" / "Temp" / "ok.tmp"
+
+            orig_realpath = os.path.realpath
+
+            def _fake_realpath(p: str) -> str:
+                s = str(p).replace("RUNNER~1", "runneradmin").replace("runner~1", "runneradmin")
+                return orig_realpath(s)
+
+            with (
+                mock.patch.dict(os.environ, {"USERPROFILE": str(real_prof)}),
+                mock.patch("dismocle_mcp.utils.os.path.realpath", side_effect=_fake_realpath),
+            ):
+                blocked_short, reason_short = is_protected_path(str(short_temp_file))
+                self.assertFalse(blocked_short, f"8.3 current-user temp path should be allowed: {reason_short}")
+                blocked_other, _ = is_protected_path(str(fake_users / "OtherUser" / "ok.tmp"))
+                self.assertTrue(blocked_other)
+
     def test_junction_traversal_and_cache_safety(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
