@@ -1,6 +1,6 @@
 [project]
 name = "dismocle-mcp-winos"
-version = "0.1.0"
+version = "0.1.1"
 description = "Lightweight, high-speed Windows disk analyzer, cache cleaner, and app manager MCP server"
 readme = "README.md"
 license = "MIT"
