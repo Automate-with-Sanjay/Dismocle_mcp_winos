@@ -240,6 +240,20 @@ class DismocleTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TEMP": os.environ["USERPROFILE"], "LOCALAPPDATA": ""}):
             self.assertEqual(resolve_spec_paths(CACHE_SPEC_MAP["user_temp"]), [])
 
+    def test_cli_help_and_version(self) -> None:
+        from dismocle_mcp import main
+
+        with mock.patch("dismocle_mcp.run_server") as run_srv:
+            with self.assertRaises(SystemExit) as ctx_ver:
+                main(["--version"])
+            self.assertEqual(ctx_ver.exception.code, 0)
+
+            with self.assertRaises(SystemExit) as ctx_help:
+                main(["--help"])
+            self.assertEqual(ctx_help.exception.code, 0)
+
+            run_srv.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

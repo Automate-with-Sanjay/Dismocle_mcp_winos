@@ -1,7 +1,7 @@
 {
   "name": "dismocle",
   "displayName": "Dismocle Windows Cleaner",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Lightweight, high-speed Windows disk space analyzer, cache cleaner, and installed app manager to safely reclaim drive space.",
   "author": "Sanjaykumar Venkatesan",
   "logo": "assets/logo.svg",

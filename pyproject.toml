@@ -1,13 +1,13 @@
 [project]
 name = "dismocle-mcp-winos"
-version = "0.1.1"
+version = "0.1.2"
 description = "Lightweight, high-speed Windows disk analyzer, cache cleaner, and app manager MCP server"
 readme = "README.md"
 license = "MIT"
 authors = [
     { name = "Sanjaykumar Venkatesan", email = "automatewithsanjay@gmail.com" }
 ]
-requires-python = ">=3.13"
+requires-python = ">=3.12"
 keywords = ["mcp", "windows", "disk-analyzer", "cache-cleaner", "storage", "antigravity"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -16,6 +16,7 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: System :: Filesystems",
     "Topic :: System :: Systems Administration",

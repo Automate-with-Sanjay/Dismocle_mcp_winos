@@ -24,6 +24,9 @@ htmlcov/
 *.pem
 *.key
 
+# Local implementation notes
+implementation/
+
 # IDE & OS files
 .vscode/
 .idea/

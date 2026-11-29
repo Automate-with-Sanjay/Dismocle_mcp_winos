@@ -3,7 +3,7 @@
 Lightweight, high-speed Windows disk analyzer, cache cleaner, and installed app manager for AI agents via the Model Context Protocol (MCP) and as an Antigravity plugin.
 
 **Repository:** <https://github.com/Automate-with-Sanjay/Dismocle_mcp_winos>  
-**Requirements:** Windows · Python `>=3.13` · [`uv`](https://docs.astral.sh/uv/) (recommended)
+**Requirements:** Windows · Python `>=3.12` · [`uv`](https://docs.astral.sh/uv/) (recommended)
 
 ---
 
@@ -81,7 +81,34 @@ Dismocle is designed so an AI agent cannot accidentally wipe Windows or personal
 
 ### Option 2: PyPI (`dismocle-mcp-winos`)
 
-Add to your `mcp_config.json` (Antigravity, Claude Desktop, or Cursor):
+#### Recommended for Claude Desktop / Cursor (Fast, Reliable Startup)
+
+Install once as a persistent `uv` tool so startup is instant and avoids cold-cache `pywin32` extraction locks on Windows:
+
+```powershell
+uv tool install dismocle-mcp-winos
+dismocle-mcp-winos --version
+```
+
+Then add to your `claude_desktop_config.json` / `mcp_config.json` (ensure `%USERPROFILE%\.local\bin` is on `PATH`, which `uv` sets up):
+
+```json
+{
+  "mcpServers": {
+    "dismocle-windows": {
+      "command": "dismocle-mcp-winos"
+    }
+  }
+}
+```
+
+#### Quick Run via `uvx`
+
+If you prefer running via `uvx`, pre-warm the cache once in PowerShell before launching Claude Desktop:
+
+```powershell
+uvx dismocle-mcp-winos --version
+```
 
 ```json
 {
